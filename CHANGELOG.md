@@ -2,6 +2,12 @@
 
 All notable changes to ShiftWheel. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Fixed
+- The wheel opens once, complete with its slices. Before, a small empty wheel could flash up first on Windows, longest on the first use after a quiet spell.
+- ShiftWheel gets the wheel ready as soon as a file drag starts, so the first key press is as quick as the next ones.
+
 ## [1.5.1] - 2026-11-10
 
 ### Fixed

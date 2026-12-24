@@ -107,6 +107,7 @@ class ShiftWheelWatcher(QObject):
     wheel on that ring; pressing another bound key switches ring; the same key again cycles.
     See the module docstring for when it opens."""
     show_menu = Signal(QPoint, str)     # where, which ring
+    drag_started = Signal()             # a file drag began (no key yet): time to get ready
     switch_ring = Signal(str)           # a bound key was pressed while the menu is open
     hide_menu = Signal()
 
@@ -124,6 +125,7 @@ class ShiftWheelWatcher(QObject):
         self._down_at: QPoint | None = None
         self._was: dict[str, bool] = {}
         self._fired = False
+        self._announced = False             # drag_started was sent for this press
         self._idle_ticks = 0
         self._pending_tap = 0
         self._pending_ring = ""
@@ -197,6 +199,7 @@ class ShiftWheelWatcher(QObject):
     def _reset(self):
         self._down_at = None
         self._fired = False
+        self._announced = False
         self._armed = ""
         self._was = {}
 
@@ -260,6 +263,7 @@ class ShiftWheelWatcher(QObject):
                     # tap from before now that's still in the key-state bit
                     self._down_at = pos
                     self._fired = False
+                    self._announced = False
                     self._armed = ""
                     pressed = []
                 if pressed:
@@ -272,6 +276,9 @@ class ShiftWheelWatcher(QObject):
                     self._pending_tap = 0
                     self._shown_at = pos
                     self.show_menu.emit(pos, self._armed)
+                elif moved and not self._announced and not self._fired and self.can_open():
+                    self._announced = True
+                    self.drag_started.emit()
             else:
                 self._reset()
         self._was = {r: down for r, (down, _) in keys.items()}

@@ -218,6 +218,8 @@ class ShiftWheelApp(QObject):
                                         lambda: self.menu.got_drag, self)
         self._apply_keys()
         self.watcher.show_menu.connect(self._drag_popup)
+        self.watcher.drag_started.connect(self._warm_wheel)
+        self.menu.revealed.connect(lambda: self.sounds.play("open"))
         self.watcher.switch_ring.connect(self._switch_ring)
         self.watcher.hide_menu.connect(self.menu.close_menu)
         self.watcher.start()
@@ -227,6 +229,9 @@ class ShiftWheelApp(QObject):
             QTimer.singleShot(1200, lambda: self.toasts.error(
                 "Shortcut unavailable", f"{self.settings.get('open_hotkey')} is used by another app. "
                                         "Pick another in Settings → Keys."))
+
+        self._warm = False              # everything the wheel needs is in memory
+        QTimer.singleShot(3000, self._warm_wheel)
 
         # files handed over by "Send to", the right-click menu, or a second launch
         self._pending: list[str] = []
@@ -304,6 +309,7 @@ class ShiftWheelApp(QObject):
             self._trim_timer.start()
             return
         import gc
+        self._warm = False
         self.sounds.release()
         if "shiftwheel.ocr" in sys.modules:
             sys.modules["shiftwheel.ocr"].release_engine()
@@ -314,13 +320,27 @@ class ShiftWheelApp(QObject):
             k32.GetCurrentProcess.restype = ctypes.c_void_p
             ctypes.windll.psapi.EmptyWorkingSet(ctypes.c_void_p(k32.GetCurrentProcess()))
 
+    def _warm_wheel(self):
+        """A file drag began: load what the wheel needs now, so the key press finds it ready. The
+        first time that means imports; after a quiet spell, memory handed back by _trim."""
+        if self._warm:
+            return
+        self._warm = True
+        self._trim_timer.start()
+        try:
+            self.apply_look()
+            self.menu.warm_up(["photo.jpg"])
+        except Exception as e:
+            print(f"wheel warm-up failed: {e!r}", flush=True)
+
     def _drag_popup(self, pos, ring: str = ""):
         self._trim_timer.start()
         self.apply_look()        # picks up a Windows accent/mode change since last time
         self._last_key_ring = ring
         self.menu.want_ring = ring
         self.menu.popup(pos)
-        self.sounds.play("open")
+        if not self.menu.waiting:       # else it plays when the wheel appears
+            self.sounds.play("open")
 
     def _switch_ring(self, ring: str):
         m = self.menu

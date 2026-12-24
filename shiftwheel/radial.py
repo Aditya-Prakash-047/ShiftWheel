@@ -52,6 +52,8 @@ SIZE = 400          # window size (room for shadow + hover pop)
 R_OUT = 158         # outer radius of petals
 R_IN = 60           # inner radius of petals
 R_HUB = 50          # hub radius
+POP_MS = 130         # the wheel popping in
+WAIT_MS = 1000       # how long an unseen wheel waits for the drag's files
 GAP_DEG = 3.2
 CORNER = 10
 SCALES = (0.85, 1.0, 1.15, 1.3)     # wheel size setting
@@ -108,6 +110,14 @@ class _RenderJob(QRunnable):
             traceback.print_exc()
 
 
+def _nudge_drag():
+    """Windows tells a window about a drag when the mouse next moves. A zero-distance move makes
+    it look now, so a hand held still gets the wheel just as fast."""
+    if sys.platform == "win32" and QGuiApplication.platformName() == "windows":
+        import ctypes
+        ctypes.windll.user32.mouse_event(0x0001, 0, 0, 0, 0)      # MOUSEEVENTF_MOVE
+
+
 ICON_FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
 
 
@@ -122,6 +132,7 @@ class RadialMenu(QWidget):
     dismissed = Signal()
     highlighted = Signal(int)            # a slice lit up (sounds)
     ring_changed = Signal(str)
+    revealed = Signal()                  # a wheel that waited for its files is now on screen
 
     def __init__(self, build_rings: Callable[[list[str]], dict[str, list[Item]]],
                  describe: Callable[[list[str]], str]):
@@ -158,11 +169,12 @@ class RadialMenu(QWidget):
         self.want_ring = ""      # ring to show first (the key that opened the menu)
         self.ring_hint = lambda name: ""   # e.g. "Ctrl", shown under the hub
         self._t = 1.0            # pop-in animation 0..1
+        self.waiting = False     # open but not drawn yet: the drag hasn't said which files it holds
         self._swap = 1.0         # ring-swap animation 0..1
         self.spring: list[float] = []   # per-petal hover amount 0..1 (eased every frame)
         self.hub_spring = 0.0
 
-        self.anim = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=190,
+        self.anim = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=POP_MS,
                                       easingCurve=QEasingCurve.OutBack)
         self.anim.valueChanged.connect(self._set_t)
         self.swap_anim = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=220,
@@ -170,6 +182,7 @@ class RadialMenu(QWidget):
         self.swap_anim.valueChanged.connect(self._set_swap)
         self.hub_timer = QTimer(self, singleShot=True, interval=420, timeout=self.next_ring)
         self.frame = QTimer(self, interval=16, timeout=self._tick)   # 60 fps springs
+        self.wait_timer = QTimer(self, singleShot=True, interval=WAIT_MS, timeout=self._give_up)
 
     # ------------------------------------------------------------ show / hide
     def popup(self, pos: QPoint | None = None, paths: list[str] | None = None):
@@ -183,8 +196,11 @@ class RadialMenu(QWidget):
         # snapshot what's underneath *before* we appear
         self._serial += 1
         self.liquid = {}
+        raw = None
         try:
-            if sys.platform == "darwin":
+            if not (self.pal.glass or self.pal.frost):
+                self.backdrop = self._raw_backdrop = None      # nothing shows through: no capture needed
+            elif sys.platform == "darwin":
                 # macOS captures "below the drag window": the drag picture never gets in
                 raw = glass.grab_screen(tl.x(), tl.y(), S, S)
                 if raw is None:
@@ -218,9 +234,10 @@ class RadialMenu(QWidget):
                              for (x0, y0, x1, y1) in hid.rects]
                     raw = glass.inpaint_rects(raw, local)
                     shot = QPixmap.fromImage(glass.qimage_from_pil(raw))
-            self._raw_backdrop = raw
-            # always SIZE×SIZE logical pixels, like everything else the painter draws
-            self.backdrop = glass.blur_pixmap(QPixmap.fromImage(glass.qimage_from_pil(raw)), 24)
+            if raw is not None:
+                self._raw_backdrop = raw
+                # always SIZE×SIZE logical pixels, like everything else the painter draws
+                self.backdrop = glass.blur_pixmap(QPixmap.fromImage(glass.qimage_from_pil(raw)), 24)
         except Exception:
             self.backdrop = None
             self._raw_backdrop = None
@@ -229,6 +246,7 @@ class RadialMenu(QWidget):
         self.got_drag = False
         self.hub_armed = False  # drags start on the hub; don't flip until they leave it
         self.click_mode = paths is not None
+        wait = False
         early = []
         if paths is None and sys.platform == "darwin":
             from . import platform_mac
@@ -244,15 +262,24 @@ class RadialMenu(QWidget):
             self.hub_text = "Drop here"
             for n in (4, 7):  # most common rings: render speculatively
                 self._render(n)
+            # Windows says which files are dragged only once the drag is over our window. Until
+            # then stay invisible, so the wheel appears once and complete, never empty.
+            wait = sys.platform == "win32"
         self._t = 0.0
         self._shape()
         # while dragging the menu must never take focus from Explorer; opened by click or
         # shortcut it takes the keyboard (arrows, Enter, 1–9, Esc)
         self.setWindowFlag(Qt.WindowDoesNotAcceptFocus, not self.click_mode)
         self.setAttribute(Qt.WA_ShowWithoutActivating, not self.click_mode)
+        self.waiting = wait
         self.show()
         self.raise_()
-        self.anim.start()
+        if self.waiting:
+            self.anim.stop()
+            self.wait_timer.start()
+            _nudge_drag()
+        else:
+            self.anim.start()
         self.frame.start()
         if self.click_mode:
             self.activateWindow()
@@ -262,6 +289,28 @@ class RadialMenu(QWidget):
                 ctypes.windll.user32.SetForegroundWindow(int(self.winId()))
             # behave like a popup: a click anywhere outside dismisses it
             QTimer.singleShot(0, self.grabMouse)
+
+    def _reveal(self):
+        """The files are known: draw the wheel, whole, from the first frame."""
+        if self.waiting:
+            self.waiting = False
+            self.wait_timer.stop()
+            self.anim.start()
+            self.revealed.emit()
+
+    def _give_up(self):
+        """No files came (a drag of something else): get out of the way unseen."""
+        if self.waiting:
+            self.close_menu()
+
+    def warm_up(self, paths: list[str]):
+        """Load what opening the wheel needs (modules, fonts, the painter) ahead of time, by
+        building the rings for `paths` and drawing them off screen."""
+        rings = [items for items in self.build_rings(paths).values() if items]
+        for items in rings[:2]:                 # one with text labels, one with icons
+            render_preview(self.look, items, hover=0, size=SIZE)
+        if self._round_glass():
+            from . import liquid  # noqa: F401
 
     @property
     def win_size(self) -> int:
@@ -293,6 +342,8 @@ class RadialMenu(QWidget):
 
     def hideEvent(self, e):
         self.frame.stop()
+        self.wait_timer.stop()
+        self.waiting = False
         if QWidget.mouseGrabber() is self:
             self.releaseMouse()
         super().hideEvent(e)
@@ -323,6 +374,7 @@ class RadialMenu(QWidget):
             self._render(len(items))
         self.spring = [0.0] * len(self.items)
         self._shape()
+        self._reveal()
         self.update()
 
     def _shape(self):
@@ -456,6 +508,8 @@ class RadialMenu(QWidget):
         paths = self._local_paths(e.mimeData())
         if not paths:
             e.ignore()
+            if self.waiting:
+                QTimer.singleShot(0, self._give_up)
             return
         self.got_drag = True
         if resolve_shortcuts(paths) != self.paths:
@@ -549,10 +603,16 @@ class RadialMenu(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         p.scale(self.k, self.k)
         c = QPointF(SIZE / 2, SIZE / 2)
+        if self.waiting:
+            # Windows sends the drag only to pixels that aren't fully transparent; 1/255 can't be seen
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(128, 128, 128, 1))
+            p.drawEllipse(c, R_OUT, R_OUT)
+            return
         t = self._t
-        p.setOpacity(min(1.0, max(0.0, t * 1.5)))
+        p.setOpacity(min(1.0, max(0.0, 0.35 + t)))
         p.translate(c)
-        s = 0.80 + 0.20 * t
+        s = 0.92 + 0.08 * t
         p.scale(s, s)
         p.translate(-c)
         self.paint_wheel(p)
