@@ -4,6 +4,13 @@ All notable changes to ShiftWheel. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-25
+
+### Fixed
+- Mac downloads are back. 1.6.0 was released for Windows only.
+- A "Converting…" card no longer stays on screen, spinning, after the file is ready.
+- Rename on a Mac treats names that differ only in capitals as the same name.
+
 ## [1.6.0] - 2026-12-25
 
 ### Added

@@ -1,4 +1,6 @@
-- Make QR codes, unlock and sign PDFs, exam photos, remove backgrounds, rename many files
+- Fixes a progress card that kept spinning after a job was done, and brings back the Mac version
+
+New in 1.6:
 - **Make a QR code** for a link, text, Wi-Fi, UPI payment, WhatsApp chat or contact, from the tray menu or the wheel
 - **PDF**: unlock one you have the password for, sign it, add page numbers, or compress it under a size like 200 KB
 - **Exam photo**: photos and signatures at the exact pixels and KB for IBPS, SSC, UPSC and NTA forms (check your notice; every number can be changed)

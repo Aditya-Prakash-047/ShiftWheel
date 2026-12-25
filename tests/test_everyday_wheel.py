@@ -382,3 +382,32 @@ def test_move_remembers_folders(host, tmp_path):
     assert host._recent_folders([str(b / "x.txt")]) == [str(a)]     # not the folder it's already in
     a.rmdir()
     assert host._recent_folders([str(f)]) == [str(b)]               # nor one that's gone
+
+
+def test_a_quick_progress_report_leaves_no_card_spinning(store, tmp_path):
+    """Progress within the first 150 ms used to make a second card, and the first span forever."""
+    from PySide6.QtCore import QObject, QThreadPool, QTimer
+    from shiftwheel import toasts
+
+    class App(A.ShiftWheelApp):
+        def __init__(self):
+            QObject.__init__(self)
+            self.settings, self.pool = store, QThreadPool.globalInstance()
+            self.toasts, self._trim_timer = toasts.ToastStack(), QTimer(self)
+            self.sounds = type("Quiet", (), {"play": lambda *a: None})()
+
+    out = tmp_path / "out.txt"
+    out.write_text("x")
+    made = []
+
+    def job(progress=None):
+        progress(0.5)
+        time.sleep(0.5)
+        return [out]
+    a = App()
+    new = a.toasts.new
+    a.toasts.new = lambda: made.append(new()) or made[-1]
+    a.submit("convert:TXT", [str(out)], job)
+    spin(lambda: made and made[0].state == "done")
+    assert len(made) == 1
+    made[0].dismiss()

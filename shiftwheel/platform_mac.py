@@ -73,7 +73,8 @@ def activate():
 
 def window_number(widget) -> int:
     """CGWindowID of a Qt top-level widget (winId() is an NSView*)."""
-    if not OK:
+    from PySide6.QtGui import QGuiApplication
+    if not OK or QGuiApplication.platformName() != "cocoa":     # offscreen: winId() is no NSView
         return 0
     try:
         import objc

@@ -232,6 +232,8 @@ def safe(name: str) -> str:
 def run(name: str, where: str, files: list[str], ring: str, label: str, verify, tool=None, select_extra=None):
     folder = EXP if where == "explorer" else DESK
     srcs = [str(folder / f) for f in files]
+    if not LOCAL:
+        wk.close_late_dialogs()
     restore_sources(folder)
     before = snapshot(folder)
     t0 = time.time()

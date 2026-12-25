@@ -910,7 +910,8 @@ class ShiftWheelApp(QObject):
         names = Path(srcs[0]).name if len(srcs) == 1 else f"{len(srcs)} files"
 
         def show_spinner():
-            if not state["finished"]:
+            # progress may have made the card already: a second one would leave it spinning forever
+            if not state["finished"] and state["card"] is None:
                 state["card"] = self.toasts.new()
                 state["card"].working(working, names)
 

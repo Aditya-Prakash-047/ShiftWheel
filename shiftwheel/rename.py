@@ -98,7 +98,8 @@ def _title(s: str) -> str:
 
 
 def _key(p: Path) -> str:
-    return os.path.normcase(str(p))
+    """Names that differ only in capitals are one file on Windows and Macs."""
+    return os.path.normcase(str(p)).casefold()
 
 
 def problems(moves: list[tuple[Path, Path]]) -> dict[Path, str]:

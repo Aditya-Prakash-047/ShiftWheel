@@ -122,6 +122,19 @@ def dismiss_system_dialogs():
         log("dialog sweep failed", e)
 
 
+def close_late_dialogs():
+    """The same warning can come up minutes later, on top of where files are dropped. Quick enough
+    to run before every scenario; CI machines only."""
+    import win32con
+    import win32gui
+    for title in ("System Properties", "Performance Options"):
+        h = win32gui.FindWindow(None, title)
+        if h:
+            log("closing dialog:", title)
+            win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
+            time.sleep(0.5)
+
+
 def copy_app_log(dest: Path):
     src = Path(os.environ.get("LOCALAPPDATA", "")) / "ShiftWheel" / "log.txt"
     try:
