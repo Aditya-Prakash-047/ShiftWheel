@@ -4,6 +4,8 @@ All notable changes to ShiftWheel. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-25
+
 ### Added
 - **Unlock** a password-protected PDF you have the password for. The slice shows only on locked PDFs.
 - **Compress PDF under a size** (100 KB to 10 MB) for upload forms. It says so when a file can't get that small.

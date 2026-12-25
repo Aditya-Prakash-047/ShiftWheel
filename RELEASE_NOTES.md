@@ -1,7 +1,11 @@
-- Updates retry by themselves if the download is interrupted
-- **Updates** retry a dropped download up to three times, and every step is logged, so a failure says why
-- **Log** no longer fills with false "fatal exception" lines on Windows
-- Includes 1.5.0: an **Opacity** setting for every theme, and Liquid glass frosted like macOS
+- Make QR codes, unlock and sign PDFs, exam photos, remove backgrounds, rename many files
+- **Make a QR code** for a link, text, Wi-Fi, UPI payment, WhatsApp chat or contact, from the tray menu or the wheel
+- **PDF**: unlock one you have the password for, sign it, add page numbers, or compress it under a size like 200 KB
+- **Exam photo**: photos and signatures at the exact pixels and KB for IBPS, SSC, UPSC and NTA forms (check your notice; every number can be changed)
+- **Remove BG**: cut out the subject on your own computer, nothing is uploaded
+- **Rename** many files at once, with every new name shown first, and Undo
+- **Your own wheel**: hide slices and change their order in Settings → Wheel
+- The QR code slice shows only when a picture has a code, and the wheel opens at full speed the first time too
 
 ### Downloads
 

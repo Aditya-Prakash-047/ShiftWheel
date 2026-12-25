@@ -77,8 +77,8 @@ if IS_MAC:
         info_plist={
             "CFBundleName": "ShiftWheel",
             "CFBundleDisplayName": "ShiftWheel",
-            "CFBundleShortVersionString": "1.5.1",
-            "CFBundleVersion": "1.5.1",
+            "CFBundleShortVersionString": "1.6.0",
+            "CFBundleVersion": "1.6.0",
             "NSHumanReadableCopyright": "Copyright (c) 2026 Aditya Prakash",
             "LSUIElement": True,                 # menu-bar app, no Dock icon
             "LSMinimumSystemVersion": "11.0",
