@@ -69,6 +69,7 @@ Settings → Sounds: on/off, volume, a **pack** (Santra · Soft · Glass · Pop 
 | Page | What you can change |
 |---|---|
 | **Appearance** | Theme gallery with live previews, per-theme customisation (above), import / export / save as new theme, wheel size |
+| **Wheel** | Hide slices and drag them into your own order, for each wheel |
 | **Keys** | A key for each wheel: Shift, Ctrl, Alt, left/right versions of each, the Windows key, Menu, Space, Tab, Caps Lock, F1–F24, the middle or side mouse buttons, or **Record…** any other key (duplicates are prevented, keys with side effects are flagged) · tap the same key to go round · the select-and-press shortcut. On a Mac also Command, Option and **Fn (Globe)**. Fn can't be used on Windows: PC keyboards handle it in hardware, so Windows never sees it |
 | **Sounds** | Above |
 | **Saving** | Next to the original, a “ShiftWheel” subfolder, or a folder you choose · **ask for a file name before saving** · when the name is taken: keep both or replace the older result (never the original) · after saving: notify, open, or show in folder · JPG/WebP quality · PDF → image resolution |
@@ -82,7 +83,7 @@ Compress (PDF, audio, video) and Zip / 7Z show each level with the size it will 
 
 | | Levels | How the size is worked out |
 |---|---|---|
-| **PDF** | Light (lossless) · Balanced (150 dpi) · Strong (110 dpi) · Smallest (72 dpi); unused objects and font glyphs are always dropped | compressed in memory (exact), or from 12 sample pages for big files |
+| **PDF** | Light (lossless) · Balanced (150 dpi) · Strong (110 dpi) · Smallest (72 dpi); unused objects and font glyphs are always dropped · or **under a size** (100 KB – 10 MB) | compressed in memory (exact), or from 12 sample pages for big files |
 | **Images** | High · Medium · Low · Smallest, any quality, *under N KB/MB*, or *N % smaller*, optional resize and WebP | the preview is encoded and scaled |
 | **Audio** | High 192k · Balanced 128k · Small 96k · Voice 48k mono (MP3) | bitrate × length |
 | **Video** | Smallest · Balanced · High quality · a target size (WhatsApp 16 MB, Email 25 MB, Discord 10 MB) | three 2-second samples encoded with the same settings |
@@ -96,8 +97,8 @@ Drop several files on a slice and the tool works on all of them: conversions, Co
 
 | Files | Convert | Tools | Print |
 |---|---|---|---|
-| **Images** (JPG, PNG, WEBP, HEIC, AVIF, TIFF, BMP, GIF, ICO, **SVG** in) | Any of those, or PDF (several images → one PDF) | Compress (quality, *under N KB/MB*, or **N % smaller**), Metadata (view, remove, **edit**), Edit, Annotate, Add BG, Crop, Redact, Resize, **Text (OCR)**, **QR code**, **Collage** (several) | **ID Card**, **Passport**, **Scan**, **Print** |
-| **PDF** | DOCX, **PPTX**, **XLSX** (tables), JPG, PNG, **EPUB**, TXT, **MD** | Compress, Split, Rotate, **Organize pages**, Merge, Protect, Extract images, Metadata, **OCR → searchable** | **Print**, **ID Card**, **Scan** |
+| **Images** (JPG, PNG, WEBP, HEIC, AVIF, TIFF, BMP, GIF, ICO, **SVG** in) | Any of those, or PDF (several images → one PDF) | Compress (quality, *under N KB/MB*, or **N % smaller**), Metadata (view, remove, **edit**), Edit, Annotate, Add BG, Crop, Redact, Resize, **Remove BG**, **Text (OCR)**, **QR code** (when there is one), **Collage** (several) | **ID Card**, **Passport**, **Exam photo**, **Scan**, **Print** |
+| **PDF** | DOCX, **PPTX**, **XLSX** (tables), JPG, PNG, **EPUB**, TXT, **MD** | Compress (levels or *under N KB*), Split, Rotate, **Organize pages**, Merge, **Sign**, **Number** pages, Protect, **Unlock** (locked PDFs), Extract images, Metadata, **OCR → searchable** | **Print**, **ID Card**, **Scan** |
 | **Video** (MP4, MOV, MKV, WEBM, AVI, WMV…) | MP4, MOV, MKV, WEBM, AVI, GIF, MP3, WAV | Compress (presets or *under N MB*), Trim, **Crop**, **Split**, Snapshot, Speed, Mute, **Redact**, Rotate, **Metadata**, Merge | |
 | **Audio** (MP3, WAV, M4A, OGG, FLAC, OPUS, AIFF, WMA…) | MP3, M4A, WAV, OGG, FLAC, OPUS | Trim, Compress, Normalize, Speed, **Channels**, **Bleep**, **Visualizer → MP4**, **Trim silence**, **Metadata**, Merge | |
 | **Excel / CSV** (XLSX, XLS, ODS, CSV) | PDF, XLSX, CSV, JSON, HTML | Zip | |
@@ -109,7 +110,7 @@ Drop several files on a slice and the tool works on all of them: conversions, Co
 | **Archives** (ZIP, 7Z, TAR, GZ, **RAR** in) | ZIP, 7Z, **TAR**, **GZIP** | Extract | |
 | **Folders / anything else** | | Zip, 7Z | |
 
-Every wheel ends with the **Actions** wheel: **Share** (the Windows share sheet: Nearby Sharing, WhatsApp, Mail, Teams…, for every dropped file), **Float** (a floating shelf you drag files out of), **Copy** (files to the clipboard), **Move**, **Copy path**, **Terminal**, **Show** in folder, **SHA-256**, **Duplicate**.
+Every wheel ends with the **Actions** wheel: **Share** (the Windows share sheet: Nearby Sharing, WhatsApp, Mail, Teams…, for every dropped file), **Float** (a floating shelf you drag files out of), **Copy** (files to the clipboard), **Move** (recent folders first), **Rename** (one or many, with a preview), **Copy path**, **Terminal**, **Show** in folder, **SHA-256**, **Duplicate**.
 
 ### The Print ring
 
@@ -117,10 +118,15 @@ Every wheel ends with the **Actions** wheel: **Share** (the Windows share sheet:
 
 - **ID Card** — photocopy-shop layout. Drop a phone photo of the front and back of an ID (Aadhaar, PAN, driving licence, voter ID, bank card, college ID). ShiftWheel finds the card, straightens it, and puts front above back at the **real card size (85.6 × 54 mm)** at the top of one A4 sheet. Drag the corners if the photo is tricky. Colour, grayscale or photocopy B&W; 1–5 copies per sheet; cut lines; other card sizes. **Save PDF** or **Print**.
 - **Passport** — 35 × 45 mm (or US 2×2 in, stamp size, visa sizes), 8 copies by default, A4 or 4×6 photo paper, cut lines. Save PDF, JPG for a photo lab, or print.
+- **Exam photo** — a photo or signature as a JPG with the exact pixels and KB an application form asks for (IBPS, SSC, UPSC, NTA, or your own numbers), with a white background or clean paper. Notices change, so check yours.
 - **Scan** — straighten a photo of a document into a clean A4 PDF (auto colour clean-up or black & white), with an invisible text layer so you can search and copy the text.
 - **Print** — fit, fill or **actual size**, 1/2/4/6/9 per sheet, any paper.
 
 Printing always goes out at **100 % scale**, so a card prints as a card, not blown up to fill the page.
+
+### Remove background
+
+**Remove BG** cuts out the subject on your computer; nothing is uploaded. *Quick* is built in. *Best* copes with hair, hands and busy pictures, and is a one-time 179 MB download that only starts when you click it.
 
 ### Video trim
 

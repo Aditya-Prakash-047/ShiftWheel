@@ -120,7 +120,7 @@ def test_compress_percent_mode(tmp_path):
 
 def test_new_slices_are_on_the_wheels(tmp_path):
     rings = A.ShiftWheelApp.build_rings(None, [str(tmp_path / "a.jpg"), str(tmp_path / "b.jpg")])
-    assert {"QR code", "Collage"} <= {i.label for i in rings["Tools"]}
+    assert {"Collage"} <= {i.label for i in rings["Tools"]}
     rings = A.ShiftWheelApp.build_rings(None, [str(tmp_path / "a.mp4")])
     assert {"Crop", "Split", "Redact", "Metadata"} <= {i.label for i in rings["Tools"]}
     rings = A.ShiftWheelApp.build_rings(None, [str(tmp_path / "a.mp3")])

@@ -74,6 +74,19 @@ def move_to(paths, folder: str | Path) -> list[Path]:
     return out
 
 
+def put_back(moved, originals) -> int:
+    """Undo a move or rename: each file returns to where it was, unless something is there now."""
+    n = 0
+    for now, was in zip(map(Path, moved), map(Path, originals)):
+        try:
+            if now != was and now.exists() and was.parent.is_dir() and not was.exists():
+                shutil.move(str(now), str(was))
+                n += 1
+        except OSError:
+            pass
+    return n
+
+
 def open_terminal(path: str | Path) -> None:
     """Windows Terminal if installed, else PowerShell, in the folder (or the file's folder)."""
     p = Path(path)

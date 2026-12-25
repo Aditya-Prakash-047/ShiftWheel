@@ -46,7 +46,8 @@ FLUENT = {name: chr(cp) for name, cp in {
     "Show": 0xE838, "SHA-256": 0xE928, "Duplicate": 0xF413, "Copy": 0xE8C8, "Move": 0xE8DE,
     "Terminal": 0xE756, "Float": 0xE718, "Share": 0xE72D, "QR code": 0xED14, "Collage": 0xF0E2,
     "Channels": 0xE995, "Bleep": 0xE767, "Organize": 0xE8A9, "Visualize": 0xE8D6, "Join": 0xE81E,
-    "Create PDF": 0xE8A5, "Silence": 0xE8C6}.items()}
+    "Create PDF": 0xE8A5, "Silence": 0xE8C6, "Rename": 0xE8AC, "Remove BG": 0xE75C, "Exam photo": 0xE8FA,
+    "Unlock": 0xE785, "Sign": 0xEE56, "Number": 0xE8EF}.items()}
 
 SIZE = 400          # window size (room for shadow + hover pop)
 R_OUT = 158         # outer radius of petals
@@ -132,6 +133,7 @@ class RadialMenu(QWidget):
     dismissed = Signal()
     highlighted = Signal(int)            # a slice lit up (sounds)
     ring_changed = Signal(str)
+    loaded = Signal(list)                # the wheel is showing slices for these files
     revealed = Signal()                  # a wheel that waited for its files is now on screen
 
     def __init__(self, build_rings: Callable[[list[str]], dict[str, list[Item]]],
@@ -171,6 +173,7 @@ class RadialMenu(QWidget):
         self._t = 1.0            # pop-in animation 0..1
         self.waiting = False     # open but not drawn yet: the drag hasn't said which files it holds
         self._swap = 1.0         # ring-swap animation 0..1
+        self._late: dict | None = None  # rings with a slice found late, waiting for a safe moment
         self.spring: list[float] = []   # per-petal hover amount 0..1 (eased every frame)
         self.hub_spring = 0.0
 
@@ -366,6 +369,7 @@ class RadialMenu(QWidget):
     def _load(self, paths: list[str]):
         paths = resolve_shortcuts(paths)
         self.paths = paths
+        self._late = None
         self.rings = {k: v for k, v in self.build_rings(paths).items() if v}
         self.ring_names = list(self.rings)
         self.ring_idx = self.ring_names.index(self.want_ring) if self.want_ring in self.ring_names else 0
@@ -376,6 +380,35 @@ class RadialMenu(QWidget):
         self._shape()
         self._reveal()
         self.update()
+        self.loaded.emit(paths)
+
+    def update_rings(self, paths: list[str], rings: dict[str, list[Item]]):
+        """New slices for the files the open wheel shows (something took a moment to find out)."""
+        if self.isVisible() and paths == self.paths:
+            self._late = {k: v for k, v in rings.items() if v}
+            self._take_late()
+
+    def _take_late(self):
+        """Slices never move under the pointer: while it's on one, the new ring waits."""
+        if self._late is None or not self.ring_names:
+            return
+        name = self.ring_names[self.ring_idx]
+        new = self._late.get(name)
+        if new is None:
+            self._late = None
+            return
+        changed = [i.label for i in new] != [i.label for i in self.items]
+        if changed and self.hover >= 0:
+            return
+        self.rings, self._late = self._late, None
+        self.ring_names = list(self.rings)
+        self.ring_idx = self.ring_names.index(name)
+        for items in self.rings.values():
+            self._render(len(items))
+        if changed:
+            self.spring = [0.0] * len(self.items)
+            self._shape()
+            self.update()
 
     def _shape(self):
         """No compositor (XFCE etc.): cut the window to the menu's outline."""
@@ -411,6 +444,7 @@ class RadialMenu(QWidget):
             self.want_ring = self.ring_names[self.ring_idx]
             self.ring_changed.emit(self.want_ring)
             self.hover = -1
+            self._take_late()
             self.spring = [0.0] * len(self.items)
             self._swap = 0.0
             self.swap_anim.start()
@@ -495,6 +529,8 @@ class RadialMenu(QWidget):
                 self.hub_timer.start()
             else:
                 self.hub_timer.stop()
+            if h < 0:
+                self._take_late()
         self.update()
 
     # ------------------------------------------------------------ drag & drop
@@ -903,6 +939,11 @@ class RadialMenu(QWidget):
             f.setLetterSpacing(QFont.AbsoluteSpacing, 0.4)
             p.setFont(f)
             fm = p.fontMetrics()
+            room = 2 * r_hub - 26
+            if fm.horizontalAdvance(top) > room:        # "EXAM PHOTO": a little smaller beats cut off
+                f.setPixelSize(max(9, int(f.pixelSize() * room / fm.horizontalAdvance(top))))
+                p.setFont(f)
+                fm = p.fontMetrics()
             text = fm.elidedText(top, Qt.ElideRight, int(2 * r_hub - 26))
             w = min(2 * r_hub - 8, max(92.0, fm.horizontalAdvance(text) + 26))
             pill = QRectF(c.x() - w / 2, c.y() - 21, w, 42)

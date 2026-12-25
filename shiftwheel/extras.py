@@ -262,26 +262,8 @@ def save_collage(paths: list, **kw) -> Path:
     return out
 
 
-def read_qr(src) -> list[str]:
-    """Text of every QR code in a photo or screenshot (OpenCV, offline)."""
-    import cv2
-    import numpy as np
-    im = open_image(src).convert("RGB")
-    arr = np.asarray(im)[:, :, ::-1].copy()
-    det = cv2.QRCodeDetector()
-    found = []
-    for scale in (1.0, 0.5, 2.0):            # small or huge codes decode better at another size
-        img = arr if scale == 1.0 else cv2.resize(arr, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA
-                                                   if scale < 1 else cv2.INTER_CUBIC)
-        ok, texts, _, _ = det.detectAndDecodeMulti(img)
-        if ok:
-            found += [t for t in texts if t and t not in found]
-        if found:
-            break
-    return found
-
-
 def qr_to_txt(src) -> Path:
+    from .qr import read_qr
     texts = read_qr(src)
     if not texts:
         raise UserError("No QR code found in this image.")

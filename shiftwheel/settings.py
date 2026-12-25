@@ -7,11 +7,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame, QGridLayout,
-                               QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QPushButton, QScrollArea,
-                               QSlider, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame,
+                               QGridLayout, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QPushButton, QScrollArea, QSlider, QStackedWidget, QVBoxLayout,
+                               QWidget)
 
-from . import __version__, glass, keys, sounds, themes
+from . import __version__, glass, keys, slices, sounds, themes
 from .util import CONFIG
 from .window import GlassWindow
 
@@ -30,6 +31,7 @@ DEFAULTS = {
     # appearance (colours, mode and shape are per theme: see Settings.custom)
     "theme": themes.DEFAULT_THEME,
     "wheel_size": 100,
+    "wheel_slices": "{}",        # {"image/Tools": {"order": […], "hidden": […]}}: see slices.py
     # keys (Shift converts, Command opens tools, Control file actions)
     **keys.defaults(),
     "cycle_rings": True,
@@ -55,6 +57,7 @@ DEFAULTS = {
     "confirm_files": 10,         # ask before a job creates this many files
     "notifications": "all",
     "welcomed": False,
+    "recent_folders": "{}",      # {"folders": […]}: offered by Move
     # updates
     "update_auto": True,
     "update_last": 0,            # when the last check ran (Unix time)
@@ -81,7 +84,8 @@ CHOICES = {
 }
 RENAMED = {"theme": "wheel_style", "key_convert": "trigger"}
 # written by the app itself, not by the user: Cancel in Settings leaves these alone
-VOLATILE = {"update_last", "update_skip", "update_offered", "update_attempt", "last_version", "welcomed"}     # older keys they're migrated from
+VOLATILE = {"update_last", "update_skip", "update_offered", "update_attempt", "last_version", "welcomed",
+            "recent_folders"}
 
 
 class Settings:
@@ -467,7 +471,7 @@ class KeyRecorder(QObject):
 
 class SettingsWindow(GlassWindow):
     changed = Signal()
-    PAGES = ("Appearance", "Keys", "Sounds", "Saving", "Behaviour")
+    PAGES = ("Appearance", "Wheel", "Keys", "Sounds", "Saving", "Behaviour")
 
     def __init__(self, settings: Settings, player: "sounds.Player | None" = None, updates=None):
         super().__init__("Settings", size=(860, 760))
@@ -522,7 +526,7 @@ class SettingsWindow(GlassWindow):
             w = self.stack.widget(0)
             self.stack.removeWidget(w)
             w.deleteLater()
-        for build in (self._appearance, self._keys, self._sounds, self._saving, self._behaviour):
+        for build in (self._appearance, self._wheel, self._keys, self._sounds, self._saving, self._behaviour):
             page = QWidget()
             page.setObjectName("page")
             lay = QVBoxLayout(page)
@@ -618,6 +622,86 @@ class SettingsWindow(GlassWindow):
         g.setVerticalSpacing(8)
         g.setColumnStretch(1, 1)
         return g
+
+    # ================================================================ Wheel
+    def _wheel(self, lay):
+        self._section(lay, "Slices")
+        lay.addWidget(hint("Untick what you never use, and drag the rest into the order you like. The first slice is "
+                           "at the top of the wheel, and the others follow clockwise."))
+        row = QHBoxLayout()
+        self.wheel_pick = combo(slices.WHEELS, getattr(self, "_wheel_key", slices.WHEELS[0][0]))
+        self.wheel_pick.currentIndexChanged.connect(self._fill_slices)
+        row.addWidget(self.wheel_pick, 1)
+        self.wheel_reset = QPushButton("Reset this wheel")
+        self.wheel_reset.clicked.connect(self._reset_slices)
+        row.addWidget(self.wheel_reset)
+        lay.addLayout(row)
+        self.slice_list = QListWidget()
+        self.slice_list.setDragDropMode(QAbstractItemView.InternalMove)
+        self.slice_list.setDefaultDropAction(Qt.MoveAction)
+        self.slice_list.setMinimumHeight(390)
+        self.slice_list.itemChanged.connect(lambda _i: self._save_slices())
+        self.slice_list.model().rowsMoved.connect(lambda *_: self._save_slices())
+        lay.addWidget(self.slice_list)
+        row = QHBoxLayout()
+        for text, step in (("Move up", -1), ("Move down", 1)):
+            b = QPushButton(text)
+            b.clicked.connect(lambda _=False, step=step: self._shift_slice(step))
+            row.addWidget(b)
+        self.slice_note = hint("")
+        row.addWidget(self.slice_note, 1)
+        lay.addLayout(row)
+        self._fill_slices()
+
+    def _fill_slices(self, _i=None):
+        self._wheel_key = key = self.wheel_pick.currentData()
+        self.slice_list.blockSignals(True)
+        self.slice_list.clear()
+        for name, shown in slices.layout(self.s.get_json("wheel_slices"), key):
+            when = slices.WHEN.get(name) if key.endswith("/Tools") else None
+            it = QListWidgetItem(f"{name}   ({when})" if when else name)
+            it.setData(Qt.UserRole, name)
+            it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable | Qt.ItemIsDragEnabled)
+            it.setCheckState(Qt.Checked if shown else Qt.Unchecked)
+            self.slice_list.addItem(it)
+        self.slice_list.blockSignals(False)
+        self._slice_note()
+
+    def _slices(self) -> list[tuple[str, bool]]:
+        items = [self.slice_list.item(i) for i in range(self.slice_list.count())]
+        return [(i.data(Qt.UserRole), i.checkState() == Qt.Checked) for i in items]
+
+    def _slice_note(self):
+        shown = sum(on for _, on in self._slices())
+        self.slice_note.setText(f"{shown} shown" if shown else "All hidden: this wheel is skipped")
+
+    def _save_slices(self):
+        now = self._slices()
+        d = self.s.get_json("wheel_slices")
+        if now == [(x, True) for x in slices.catalog(self._wheel_key)]:
+            d.pop(self._wheel_key, None)        # back to the default: later updates decide the order
+        else:
+            d[self._wheel_key] = {"order": [x for x, _ in now], "hidden": [x for x, on in now if not on]}
+        self.s.set_json("wheel_slices", d)
+        self._slice_note()
+        self.changed.emit()
+
+    def _shift_slice(self, step: int):
+        lw, r = self.slice_list, self.slice_list.currentRow()
+        if r < 0 or not 0 <= r + step < lw.count():
+            return
+        lw.blockSignals(True)
+        lw.insertItem(r + step, lw.takeItem(r))
+        lw.blockSignals(False)
+        lw.setCurrentRow(r + step)
+        self._save_slices()
+
+    def _reset_slices(self):
+        d = self.s.get_json("wheel_slices")
+        d.pop(self._wheel_key, None)
+        self.s.set_json("wheel_slices", d)
+        self._fill_slices()
+        self.changed.emit()
 
     # ================================================================ Appearance
     def _appearance(self, lay):

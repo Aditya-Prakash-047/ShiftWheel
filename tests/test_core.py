@@ -240,7 +240,7 @@ def test_file_ring_actions(tmp_path):
     for paths in ([str(f)], [str(folder)], [str(f), str(folder)]):
         rings = ShiftWheelApp.build_rings(None, paths)
         assert list(rings)[-1] == "Actions"
-        assert [i.label for i in rings["Actions"]] == ["Share", "Float", "Copy", "Move", "Copy path", "Terminal",
+        assert [i.label for i in rings["Actions"]] == ["Share", "Float", "Copy", "Move", "Rename", "Copy path", "Terminal",
                                                        "Show", "SHA-256", "Duplicate"]
         assert all(i.icon for i in rings["Actions"])            # line icons for every action
     moved = fileops.move_to([f], tmp_path / "Project")

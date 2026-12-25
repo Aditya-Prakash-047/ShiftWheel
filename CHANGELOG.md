@@ -4,7 +4,22 @@ All notable changes to ShiftWheel. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+- **Unlock** a password-protected PDF you have the password for. The slice shows only on locked PDFs.
+- **Compress PDF under a size** (100 KB to 10 MB) for upload forms. It says so when a file can't get that small.
+- **Exam photo**: photos and signatures at the exact pixels and KB for IBPS, SSC, UPSC and NTA forms. Every number can be changed.
+- **Remove BG**: cut out the subject on this computer, with a transparent or coloured background. A better model is an optional 179 MB download.
+- **Rename** many files at once: numbers, dates, find and replace, capitals, with every new name shown first.
+- **Sign** a PDF with a drawn or photographed signature, and add page **numbers**.
+- Settings → Wheel: hide slices you never use and put the rest in your own order.
+- Move remembers the folders you used last.
+
+### Changed
+- The QR code slice shows only when the picture really has a QR code in it.
+- Undo puts moved and renamed files back where they were.
+
 ### Fixed
+- QR codes that are inverted (dark mode) or cropped right to the edge are now read.
 - The wheel opens once, complete with its slices. Before, a small empty wheel could flash up first on Windows, longest on the first use after a quiet spell.
 - ShiftWheel gets the wheel ready as soon as a file drag starts, so the first key press is as quick as the next ones.
 

@@ -33,9 +33,11 @@ class FakeToasts:
 
 
 class FakeApp(A.ShiftWheelApp):
-    def __init__(self):  # no tray, no watcher, no IPC
-        from PySide6.QtCore import QObject
+    def __init__(self, ini):  # no tray, no watcher, no IPC
+        from PySide6.QtCore import QObject, QSettings
+        from shiftwheel.settings import Settings
         QObject.__init__(self)
+        self.settings = Settings(QSettings(str(ini), QSettings.IniFormat))
         self.toasts = FakeToasts()
         self.windows, self.results, self.failures = [], [], []
 
@@ -63,7 +65,11 @@ def files(tmp_path, media_dir, card_photos, doc_photo) -> dict[str, list[str]]:
     img = d / "photo.png"
     Image.open(card_photos[0]).save(img)
     pdf = d / "doc.pdf"
-    Image.open(doc_photo).convert("RGB").save(pdf)
+    page = (book := A.convert.fitz.open()).new_page()
+    page.insert_text((72, 90), "Heading of the page", fontsize=20)
+    page.insert_text((72, 130), "Some text, so XLSX, EPUB and MD have something to read.")
+    page.insert_image((72, 200, 400, 640), filename=str(doc_photo))
+    book.save(pdf)
     txt = d / "notes.txt"
     txt.write_text("hello\nworld")
     wb = Workbook()
@@ -91,38 +97,32 @@ def files(tmp_path, media_dir, card_photos, doc_photo) -> dict[str, list[str]]:
             "mixed": [str(img), str(txt)]}
 
 
-WINDOW_SLICES = {"Crop", "Edit", "Annotate", "Redact", "Add BG", "Metadata", "Resize", "Protect", "Text",
-                 "ID Card", "Passport", "Scan", "Print", "Trim", "GIF", "Snapshot", "Speed"}
+KINDS = ["image", "images×2", "pdf", "text", "sheet", "docx", "archive", "folder", "video", "audio", "mixed"]
 
 
-def test_every_slice(tmp_path, media_dir, card_photos, doc_photo, monkeypatch):
-    from shiftwheel import office
-    if office.find_soffice() is None:
-        pytest.skip("needs LibreOffice for docx/slides fidelity path")
+@pytest.mark.parametrize("kind", KINDS)
+def test_every_slice(kind, tmp_path, media_dir, card_photos, doc_photo):
     fs = files(tmp_path, media_dir, card_photos, doc_photo)
-    monkeypatch.setattr(A.fileops, "reveal", lambda p: None)
-    app = FakeApp()
-    tried = 0
-    for kind, paths in fs.items():
-        rings = app.build_rings(paths)
-        assert rings and all(rings.values()), f"{kind}: empty wheel"
-        for ring, items in rings.items():
-            for it in items:
-                before = (len(app.windows), len(app.results), len(app.failures), len(app.toasts.errors))
-                app.run_item(it, list(paths))
-                after = (len(app.windows), len(app.results), len(app.failures), len(app.toasts.errors))
-                tried += 1
-                label = f"{kind} / {ring} / {it.label}"
-                assert after[3] == before[3], f"{label}: error toast {app.toasts.errors[-1:]}"
-                assert after[2] == before[2], f"{label}: failed {app.failures[-1:]}"
-                if after[0] > before[0]:
-                    continue                                # a tool window opened
-                if (kind == "video" and it.label == "Compress") or ring == "File":
-                    continue                                # File ring: clipboard / folder / checksum
-                assert after[1] > before[1], f"{label}: did nothing"
-                action, outs = app.results[-1]
-                assert outs and all(o.exists() for o in outs), f"{label}: no output"
-    assert tried > 80
+    assert list(fs) == KINDS
+    paths = fs[kind]
+    app = FakeApp(tmp_path / "settings.ini")
+    rings = app.build_rings(paths)
+    assert rings and all(rings.values()), "empty wheel"
+    for ring, items in rings.items():
+        if ring == "Actions":
+            continue                # share sheet, terminal, clipboard: they'd open for real
+        for it in items:
+            before = (len(app.windows), len(app.results), len(app.failures), len(app.toasts.errors))
+            app.run_item(it, list(paths))
+            after = (len(app.windows), len(app.results), len(app.failures), len(app.toasts.errors))
+            label = f"{kind} / {ring} / {it.label}"
+            assert after[3] == before[3], f"{label}: error toast {app.toasts.errors[-1:]}"
+            assert after[2] == before[2], f"{label}: failed {app.failures[-1:]}"
+            if after[0] > before[0] or (kind == "video" and it.label == "Compress"):
+                continue            # a tool window opened
+            assert after[1] > before[1], f"{label}: did nothing"
+            _action, outs = app.results[-1]
+            assert outs and all(o.exists() for o in outs), f"{label}: no output"
 
 
 def test_result_texts(tmp_path, media_dir):

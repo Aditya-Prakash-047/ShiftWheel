@@ -2,6 +2,7 @@
 sizes saved, new dimensions, pages, fields removed…"""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +17,7 @@ class Result:
     srcs: list[Path] = field(default_factory=list)
     good: str = ""     # highlighted figure, e.g. "−75%"
     undoable: bool = True   # False when the "outputs" are the user's own files (Move)
+    undo: Callable[[], int] | None = None   # another way back than the Recycle Bin (Move, Rename)
 
     @property
     def thumb(self) -> Path | None:
@@ -155,7 +157,19 @@ def summarize(action: str, srcs: list, outs: list, extra: str = "") -> Result:
         return Result("Unpacked", f"{n} file{'s' if n != 1 else ''} → {o0.name}/", outs, srcs)
     if name == "Move":
         return Result(f"Moved {len(outs)} item{'s' if len(outs) != 1 else ''}", extra or o0.parent.name, outs, srcs,
-                      undoable=False)
+                      undoable=False, undo=_put_back(srcs, outs))
+    if name == "Rename":
+        from . import rename
+
+        def undo() -> int:
+            return len(rename.apply(list(zip(outs, srcs))))
+        title = f"Renamed {len(outs)} items" if len(outs) > 1 else "Renamed"
+        return Result(title, f"{src.name} → {o0.name}" + (" …" if len(outs) > 1 else ""), outs, srcs,
+                      undoable=False, undo=undo)
+    if name == "Unlock":
+        return Result("Password removed", f"{o0.name} · {human_size(after)}", outs, srcs, good="unlocked copy")
+    if name == "Exam photo":
+        return Result("Ready to upload", f"{extra} · {o0.name}", outs, srcs, good=human_size(after))
     if name == "Duplicate":
         return Result("Duplicated", f"{o0.name}" + (f" · {len(outs)} items" if len(outs) > 1 else ""), outs, srcs)
     if name == "Zip":
@@ -168,17 +182,26 @@ def summarize(action: str, srcs: list, outs: list, extra: str = "") -> Result:
         bits = [b for b in (extra, o0.name, human_size(after)) if b]
         return Result(title, " · ".join(bits), outs, srcs, good=good)
     if name in ("Trim", "GIF", "Speed", "Mute", "Rotate", "Normalize", "Snapshot", "Text", "OCR", "Collage",
-                "Organize", "Channels", "Bleep", "Visualize", "Silence"):
+                "Organize", "Channels", "Bleep", "Visualize", "Silence", "Sign", "Number", "Remove BG"):
         title = {"Trim": "Trimmed", "GIF": "GIF made", "Speed": "Speed changed", "Mute": "Sound removed",
                  "Rotate": "Rotated 90°", "Normalize": "Loudness evened out", "Snapshot": "Frame saved",
                  "Text": "Text saved", "OCR": "Now searchable", "Collage": "Collage made",
                  "Organize": "Pages organized", "Channels": "Channels converted", "Bleep": "Bleeped",
-                 "Visualize": "Video made", "Silence": "Silence trimmed"}[name]
+                 "Visualize": "Video made", "Silence": "Silence trimmed", "Sign": "Signed",
+                 "Number": "Page numbers added", "Remove BG": "Background removed"}[name]
         bits = [b for b in (extra, o0.name, human_size(after)) if b]
         return Result(title, " · ".join(bits), outs, srcs)
 
     # generic
     return Result(name or action, f"{o0.name} · {human_size(after)}", outs, srcs)
+
+
+def _put_back(srcs: list[Path], outs: list[Path]) -> Callable[[], int] | None:
+    """Undo for Move. Not across drives: that copies, which can take minutes."""
+    from .fileops import put_back
+    if len(srcs) != len(outs) or srcs == outs or any(a.drive.lower() != b.drive.lower() for a, b in zip(srcs, outs)):
+        return None
+    return lambda: put_back(outs, srcs)
 
 
 def _tree_size(p: Path) -> int:

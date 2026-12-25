@@ -80,7 +80,7 @@ def open_pdf(path: str | Path):
     doc = fitz.open(path)
     if doc.needs_pass:
         doc.close()
-        raise UserError("This PDF is password-protected. Remove the password first.")
+        raise UserError("This PDF is password-protected. Drop it on Unlock (Tools) first.")
     return doc
 
 

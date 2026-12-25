@@ -14,12 +14,13 @@ from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QGuiAppli
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon, QWidget
 
-from . import __version__, fileops, glass, hotkey, keys, sounds, themes
-from .radial import Item, RadialMenu
+from . import __version__, fileops, glass, hotkey, keys, slices, sounds, themes
+from .radial import POP_MS, Item, RadialMenu
+from .slices import AUDIO_TOOLS, FILE_ACTIONS, IMAGE_PRINT, IMAGE_TOOLS, PDF_PRINT, PDF_TOOLS, VIDEO_TOOLS
 from .settings import Settings, SettingsWindow, WelcomeWindow
 from .toasts import ToastStack
 from .trigger import FILE_MANAGERS, ShiftWheelWatcher
-from .util import LazyModule, UserError, call_with_progress, category, file_size, human_size, keep, release
+from .util import LazyModule, UserError, call_with_progress, category, file_size, human_size, keep, pdf_locked, release
 
 # Tools load the first time they're used: at rest ShiftWheel only has the wheel in memory.
 archive = LazyModule("shiftwheel.archive")
@@ -32,8 +33,13 @@ mediawin = LazyModule("shiftwheel.mediawin")
 ocr = LazyModule("shiftwheel.ocr")
 ocrwin = LazyModule("shiftwheel.ocrwin")
 office = LazyModule("shiftwheel.office")
+pdftools = LazyModule("shiftwheel.pdftools")
+pdfwin = LazyModule("shiftwheel.pdfwin")
+photowin = LazyModule("shiftwheel.photowin")
 printwin = LazyModule("shiftwheel.printwin")
+qr = LazyModule("shiftwheel.qr")
 report = LazyModule("shiftwheel.report")
+renamewin = LazyModule("shiftwheel.renamewin")
 saveas = LazyModule("shiftwheel.saveas")
 tools = LazyModule("shiftwheel.tools")
 tools2 = LazyModule("shiftwheel.tools2")
@@ -55,7 +61,8 @@ GLYPHS = {"QR code": "▦", "Collage": "▚", "Organize": "▤", "Channels": "�
           "Text": "¶", "OCR": "¶", "Zip": "▦", "7Z": "▦",
           "Trim": "✂", "GIF": "◎", "Snapshot": "◫", "Mute": "⊘", "Speed": "»", "Normalize": "≋",
           "Copy path": "⎘", "Show": "⌕", "SHA-256": "#", "Duplicate": "❐", "Copy": "⧉", "Move": "➜",
-          "Terminal": ">_", "Share": "⇪", "Float": "◳"}
+          "Terminal": ">_", "Share": "⇪", "Float": "◳", "Rename": "✎", "Remove BG": "◌", "Exam photo": "☺",
+          "Unlock": "⚿", "Sign": "✍", "Number": "№"}
 
 HINTS = {
     "Compress": "Shrink file size", "Metadata": "View · remove GPS", "Redact": "Hide private info",
@@ -75,9 +82,9 @@ HINTS = {
     "Copy path": "Path as text", "Show": "Open its folder", "SHA-256": "Checksum → clipboard",
     "Duplicate": "Make a copy", "Copy": "Paste it anywhere", "Move": "To another folder",
     "Terminal": "Open a terminal here", "Share": "Windows share", "Float": "Keep it handy",
+    "Rename": "Number · date · replace", "Remove BG": "Cut out the subject", "Exam photo": "Photo · sign, exact KB",
+    "Unlock": "Remove the password", "Sign": "Add your signature", "Number": "Page numbers",
 }
-# The Actions wheel: Share and the core file actions, plus ShiftWheel's extras
-FILE_ACTIONS = ["Share", "Float", "Copy", "Move", "Copy path", "Terminal", "Show", "SHA-256", "Duplicate"]
 FORMAT_HINTS = {"JPG": "Small, universal", "PNG": "Lossless · transparency", "WEBP": "Smallest for web",
                 "HEIC": "iPhone format", "TIFF": "Print · archival", "AVIF": "Next-gen, tiny",
                 "BMP": "Uncompressed", "PDF": "Document", "ICO": "Windows icon", "GIF": "Legacy web",
@@ -85,16 +92,9 @@ FORMAT_HINTS = {"JPG": "Small, universal", "PNG": "Lossless · transparency", "W
                 "EPUB": "E-book", "XLSX": "Tables → Excel", "PPTX": "Pages → slides", "SRT": "SubRip subtitles",
                 "VTT": "Web subtitles", "SVG": "Vector"}
 
-# clockwise from 12 o'clock, core actions first, then ShiftWheel's extras
-IMAGE_TOOLS = ["Compress", "Metadata", "Edit", "Annotate", "Add BG", "Crop", "Redact", "Resize", "Text", "QR code"]
-PDF_TOOLS = ["Compress", "Split", "Rotate", "Organize", "Protect", "Extract", "Metadata", "OCR"]
-VIDEO_TOOLS = ["Compress", "Trim", "Crop", "Split", "Snapshot", "Speed", "Mute", "Redact", "Rotate", "Metadata"]
-AUDIO_TOOLS = ["Trim", "Compress", "Normalize", "Speed", "Channels", "Bleep", "Visualize", "Silence", "Metadata"]
 MEDIA_HINTS = {"Compress": "Smaller MP4 · target size", "Rotate": "Turn 90° clockwise", "Merge": "Join in order",
                "Crop": "Reframe · keeps sound", "Split": "Equal parts or cut points", "Redact": "Blur or cover areas",
                "Metadata": "Title · artist · year"}
-IMAGE_PRINT = ["ID Card", "Passport", "Scan", "Print"]
-PDF_PRINT = ["Print", "ID Card", "Scan"]
 PRINT_WINDOWS = {"ID Card": "IDCardWindow", "Passport": "PassportWindow", "Scan": "ScanWindow",
                  "Print": "PrintWindow"}
 
@@ -131,6 +131,38 @@ class Job(QRunnable):
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             self.sig.failed.emit(friendly_error(e))
+
+
+QR_SEEN: dict[tuple, bool] = {}     # pictures already looked at: is there a QR code in them?
+QR_LOOK = 8                         # with a big selection, look in the first few pictures
+
+
+def _stamp(path: str) -> tuple:
+    """Changes when the file does."""
+    try:
+        st = os.stat(path)
+        return str(path), st.st_mtime_ns, st.st_size
+    except OSError:
+        return str(path), 0, 0
+
+
+class _QrLook(QRunnable):
+    def __init__(self, paths: list[str]):
+        super().__init__()
+        self.paths, self.sig = paths, _Sig()
+
+    def run(self):
+        found = False
+        for p in self.paths:
+            found = QR_SEEN[_stamp(p)] = qr.has_qr(p)
+            if found:
+                break
+        while len(QR_SEEN) > 500:
+            QR_SEEN.pop(next(iter(QR_SEEN)))
+        try:
+            self.sig.done.emit(found)
+        except RuntimeError:        # the app is closing
+            pass
 
 
 def friendly_error(e: Exception) -> str:
@@ -220,6 +252,7 @@ class ShiftWheelApp(QObject):
         self.watcher.show_menu.connect(self._drag_popup)
         self.watcher.drag_started.connect(self._warm_wheel)
         self.menu.revealed.connect(lambda: self.sounds.play("open"))
+        self.menu.loaded.connect(self._look_for_qr)
         self.watcher.switch_ring.connect(self._switch_ring)
         self.watcher.hide_menu.connect(self.menu.close_menu)
         self.watcher.start()
@@ -420,10 +453,35 @@ class ShiftWheelApp(QObject):
         return human_size(file_size(paths[0]))
 
     def build_rings(self, paths: list[str]) -> dict[str, list[Item]]:
-        """Convert → Tools → Print (what fits the file), then the Actions ring for anything."""
+        """Convert → Tools → Print (what fits the file), then the Actions ring for anything, in
+        the user's order and without the slices they hid (Settings → Wheel)."""
         rings = ShiftWheelApp._file_rings(self, paths)
+        cats = {category(p) for p in paths}
+        # only once a code has been found: _look_for_qr
+        if cats == {"image"} and any(QR_SEEN.get(_stamp(p)) for p in paths):
+            rings["Tools"].append(Item("QR code", GLYPHS["QR code"], key="tool:QR code", hint=HINTS["QR code"]))
         rings["Actions"] = [Item(n, GLYPHS[n], key=f"file:{n}", hint=HINTS[n]) for n in FILE_ACTIONS]
-        return rings
+        settings = getattr(self, "settings", None)
+        prefs = settings.get_json("wheel_slices") if isinstance(settings, Settings) else {}
+        return slices.arrange(prefs, cats.pop() if len(cats) == 1 else None, rings)
+
+    def _look_for_qr(self, paths: list[str]):
+        """The wheel is open for pictures: look for a QR code meanwhile, and add the slice if there
+        is one. The wheel never waits for this."""
+        if {category(p) for p in paths} != {"image"}:
+            return
+        todo = [p for p in paths[:QR_LOOK] if _stamp(p) not in QR_SEEN]
+        if not todo or any(QR_SEEN.get(_stamp(p)) for p in paths):
+            return
+        job = _QrLook(todo)
+
+        def done(found: bool):
+            release(job)
+            if found:
+                self.menu.update_rings(paths, self.build_rings(paths))
+        job.sig.done.connect(done)
+        # after the wheel has popped in: loading OpenCV the first time would make it stutter
+        QTimer.singleShot(POP_MS + 20, lambda: self.pool.start(keep(job)))
 
     def _file_rings(self, paths: list[str]) -> dict[str, list[Item]]:
         cat = category(paths[0])
@@ -465,7 +523,11 @@ class ShiftWheelApp(QObject):
             names = IMAGE_TOOLS + (["Collage"] if len(same) > 1 else [])
             rings["Tools"] = [Item(n, GLYPHS[n], key=f"tool:{n}", hint=HINTS[n]) for n in names]
         elif cat == "pdf":
-            names = PDF_TOOLS[:3] + (["Merge"] if len(same) > 1 else []) + PDF_TOOLS[3:]
+            locked = [p for p in same if pdf_locked(p)]
+            if len(locked) == len(same):        # nothing else can open it
+                return {"Tools": [Item("Unlock", GLYPHS["Unlock"], key="tool:Unlock", hint=HINTS["Unlock"]),
+                                  Item("Zip", GLYPHS["Zip"], key="pack:ZIP", hint=HINTS["Zip"])]}
+            names = (["Unlock"] if locked else []) + PDF_TOOLS[:3] + (["Merge"] if len(same) > 1 else []) + PDF_TOOLS[3:]
             rings["Tools"] = [Item(n, GLYPHS[n], key=f"tool:{n}", hint=HINTS[n]) for n in names]
         if cat in ("image", "pdf"):
             names = IMAGE_PRINT if cat == "image" else PDF_PRINT
@@ -567,7 +629,7 @@ class ShiftWheelApp(QObject):
             found = {}
 
             def read(progress=None):
-                found["t"] = [t for p in paths for t in extras.read_qr(p)]
+                found["t"] = [t for p in paths for t in qr.read_qr(p)]
                 if not found["t"]:
                     raise UserError("No QR code found in this image.")
                 return []
@@ -578,6 +640,12 @@ class ShiftWheelApp(QObject):
                 self.toasts.info("QR code copied" if len(found["t"]) == 1 else f"{len(found['t'])} QR codes copied",
                                  text[:300])
             self.submit("tool:QR", paths, read, "Reading QR code…", on_done=show)
+            return
+        if name == "Remove BG" and cat == "image":
+            self._open_tool(name, photowin.RemoveBgWindow, paths)
+            return
+        if name == "Exam photo" and cat == "image":
+            self._open_tool(name, lambda ps, n: photowin.ExamPhotoWindow(ps[0], n), paths)
             return
         if name == "Collage" and cat == "image":
             self._open_tool(name, tools2.CollageWindow, paths)
@@ -616,6 +684,11 @@ class ShiftWheelApp(QObject):
                 self.open_window(tools.ProtectWindow(paths, self.notify))
             elif name == "Compress":
                 self._open_tool(name, compresswin.pdf_window, paths)
+            elif name == "Unlock":
+                self._open_tool(name, pdfwin.UnlockWindow, [p for p in paths if pdf_locked(p)])
+            elif name in ("Sign", "Number"):
+                cls = {"Sign": pdfwin.SignWindow, "Number": pdfwin.NumberWindow}[name]
+                self._open_tool(name, lambda ps, n: cls(ps if cls.batch else ps[0], n), paths)
             else:
                 every = getattr(self, "_split_every", 1)
                 fns = {"Split": lambda p: imaging.split_pdf(p, every),
@@ -689,6 +762,41 @@ class ShiftWheelApp(QObject):
                         lambda progress=None: [extras.trim_silence(p, progress=progress) for p in paths],
                         "Trimming silence…")
 
+    # ---- Move: the folders used last, then "Choose a folder…"
+    def _recent_folders(self, paths: list[str]) -> list[str]:
+        here = str(Path(paths[0]).parent)
+        v = self.settings.get_json("recent_folders").get("folders", [])
+        return [f for f in v if isinstance(f, str) and f != here and os.path.isdir(f)][:6]
+
+    def _move(self, paths: list[str]):
+        recent = self._recent_folders(paths)
+        if not recent:
+            self._choose_move(paths)
+            return
+        m = self._move_menu = QMenu()
+        glass.round_popup(m)
+        m.setStyleSheet(glass.QSS)
+        for f in recent:
+            a = m.addAction(Path(f).name or f)
+            a.setToolTip(f)
+            a.triggered.connect(lambda _=False, f=f: self._move_to(paths, f))
+        m.setToolTipsVisible(True)
+        m.addSeparator()
+        m.addAction("Choose a folder…").triggered.connect(lambda _=False: self._choose_move(paths))
+        m.popup(QCursor.pos())
+        m.activateWindow()
+
+    def _choose_move(self, paths: list[str]):
+        folder = QFileDialog.getExistingDirectory(None, "Move to…", str(Path(paths[0]).parent))
+        if folder:
+            self._move_to(paths, folder)
+
+    def _move_to(self, paths: list[str], folder: str):
+        folder = str(Path(folder))
+        old = self.settings.get_json("recent_folders").get("folders", [])
+        self.settings.set_json("recent_folders", {"folders": [folder] + [f for f in old if f != folder][:9]})
+        self.submit("tool:Move", paths, lambda: fileops.move_to(paths, folder), "Moving…", extra=f"to {folder}")
+
     def _share(self, paths: list[str]):
         """Windows' share sheet for every dropped file, opened where the drop happened."""
         try:
@@ -737,10 +845,9 @@ class ShiftWheelApp(QObject):
             QGuiApplication.clipboard().setMimeData(md)
             self.toasts.info("Copied", f"{len(paths)} item{'s' if len(paths) != 1 else ''} · paste anywhere")
         elif name == "Move":
-            folder = QFileDialog.getExistingDirectory(None, "Move to…", str(Path(paths[0]).parent))
-            if folder:
-                self.submit("tool:Move", paths, lambda: fileops.move_to(paths, folder), "Moving…",
-                            extra=f"to {folder}")
+            QTimer.singleShot(0, lambda: self._move(paths))      # after the drop has finished
+        elif name == "Rename":
+            self._open_tool(name, renamewin.RenameWindow, paths)
         elif name == "Terminal":
             fileops.open_terminal(paths[0])
         elif name == "Share":
@@ -837,7 +944,7 @@ class ShiftWheelApp(QObject):
     def deliver(self, r, action: str, srcs: list, extra: str, card):
         """A job finished: offer to name it (Settings → Saving), then open / reveal / notify."""
         outs = [Path(o) for o in r.outs]
-        if self.settings.get("ask_name") and len(outs) == 1 and outs[0].is_file():
+        if self.settings.get("ask_name") and len(outs) == 1 and r.undoable and outs[0].is_file():
             def named(new: Path):
                 r2 = r if new == outs[0] else report.summarize(action, srcs, [new], extra)
                 self._finish(r2, card)
@@ -848,7 +955,7 @@ class ShiftWheelApp(QObject):
     def _finish(self, r, card):
         self.sounds.play("done")
         after = self.settings.get("after_save")
-        if r.outs and Path(r.outs[0]).exists():
+        if r.outs and r.undoable and Path(r.outs[0]).exists():
             if after == "open":
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(r.outs[0])))
             elif after == "reveal":
@@ -1180,3 +1287,25 @@ def selftest_extras(d: Path, png: Path, pdf: Path) -> None:
               tools2.MetadataEditWindow(str(png), n)):
         w.close()
     print("windows OK")
+
+    # everyday tools: QR, unlock, size limit, sign, page numbers, cut-out, exam photo, rename
+    import cv2
+    code = cv2.resize(cv2.QRCodeEncoder.create().encode("shiftwheel"), None, fx=8, fy=8,
+                      interpolation=cv2.INTER_NEAREST)
+    qp = d / "qr.png"
+    Image.fromarray(code).save(qp)
+    assert qr.has_qr(qp) and qr.read_qr(qp) == ["shiftwheel"]
+    locked = imaging.protect_pdf(pdf, "pw")
+    assert pdf_locked(locked) and not pdf_locked(pdftools.unlock_pdf(locked, "pw"))
+    pdftools.compress_pdf_to(pdf, 5_000_000)
+    pdftools.number_pdf(pdf)
+    pdftools.sign_pdf(pdf, Image.new("RGBA", (40, 20), "navy"), 0, (0.2, 0.2, 0.6, 0.4))
+    from . import cutout, exam, rename
+    cutout.subject_mask(card)
+    exam.make_jpeg(card, 200, 230, 20, 50)
+    assert rename.plan([png], rename.Rules(base="x"))[0][1].name == "x.png"
+    for w in (pdfwin.UnlockWindow([str(locked)], n), pdfwin.SignWindow(str(pdf), n), pdfwin.NumberWindow([str(pdf)], n),
+              photowin.RemoveBgWindow([str(cp)], n), photowin.ExamPhotoWindow(str(cp), n),
+              renamewin.RenameWindow([str(png)], n)):
+        w.close()
+    print("everyday tools OK")

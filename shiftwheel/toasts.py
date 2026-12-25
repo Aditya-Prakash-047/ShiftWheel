@@ -219,6 +219,16 @@ class ToastCard(QWidget):
         elif name == "Show":
             reveal(r.outs[0])
             self.dismiss()
+        elif name == "Undo" and r.undo is not None:
+            try:
+                n = r.undo()
+            except Exception as e:  # noqa: BLE001 - say why instead of failing silently
+                self.error("Couldn't undo", str(e))
+                return
+            self.result = None
+            self.thumb = None
+            self.good = ""
+            self.info("Undone", f"{n} item{'s' if n != 1 else ''} put back" if n else "Nothing could be put back", 2500)
         elif name == "Undo":
             n = trash(r.outs)
             self.result = None
@@ -320,7 +330,8 @@ class ToastCard(QWidget):
             names = [label for label, _ in self.actions]
             labels = {n: n for n in names}
         elif self.state == "done" and self.result and self.result.outs:
-            names = ["Open", "Show"] + (["Undo"] if getattr(self.result, "undoable", True) else [])
+            names = ["Open", "Show"] + (
+                ["Undo"] if getattr(self.result, "undoable", True) or getattr(self.result, "undo", None) else [])
             labels = {"Open": "Open", "Show": "Show in folder", "Undo": "Undo"}
         if names:
             f.setPixelSize(12)

@@ -11,6 +11,7 @@ from PIL import Image
 
 from shiftwheel import extras as X
 from shiftwheel import media as M
+from shiftwheel import qr as Q
 from shiftwheel.convert import fitz
 from shiftwheel.util import UserError
 
@@ -138,7 +139,7 @@ def test_qr(tmp_path):
     canvas.paste(Image.fromarray(big).convert("RGB"), (100, 100))
     p = tmp_path / "ticket.png"
     canvas.save(p)
-    assert X.read_qr(p) == ["https://example.com/ticket/42"]
+    assert Q.read_qr(p) == ["https://example.com/ticket/42"]
     assert X.qr_to_txt(p).read_text(encoding="utf-8").strip() == "https://example.com/ticket/42"
     blank = tmp_path / "blank.png"
     Image.new("RGB", (300, 300), "white").save(blank)

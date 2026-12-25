@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".tif", ".tiff", ".svg",
@@ -48,6 +49,28 @@ def category(path: str | Path) -> str | None:
     if ext in EBOOK_EXTS:
         return "ebook"
     return None
+
+
+def pdf_locked(path: str | Path) -> bool:
+    """Does this PDF need a password to open? The trailer says whether it's encrypted at all, so
+    PyMuPDF is only loaded for the few that are."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4096)
+            size = f.seek(0, 2)
+            f.seek(max(0, size - 65536))
+            tail = f.read()
+            m = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", tail)
+            if m and int(m[1]) < size:              # the trailer of a big file can start far from its end
+                f.seek(int(m[1]))
+                tail += f.read(4096)
+        if b"/Encrypt" not in head + tail:
+            return False
+        import pymupdf
+        with pymupdf.open(path) as doc:
+            return bool(doc.needs_pass)
+    except Exception:  # noqa: BLE001 - unreadable: let the tools say what's wrong
+        return False
 
 
 def resolve_shortcuts(paths: list[str]) -> list[str]:

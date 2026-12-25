@@ -10,8 +10,10 @@ ShiftWheel includes or is based on the following software. Each component stays 
 | PyMuPDF / MuPDF | PDF reading, writing and compression | AGPL-3.0 or Artifex commercial | https://github.com/pymupdf/PyMuPDF |
 | Qt for Python (PySide6) | Interface, sounds | LGPL-3.0 | https://code.qt.io/cgit/pyside/pyside-setup.git |
 | RapidOCR and PP-OCR models | Text recognition | Apache-2.0 | https://github.com/RapidAI/RapidOCR |
-| ONNX Runtime | Runs the OCR models | MIT | https://github.com/microsoft/onnxruntime |
-| OpenCV | Edge detection | Apache-2.0 | https://github.com/opencv/opencv-python |
+| U²-Net (u2netp model) | Remove background | Apache-2.0: `LICENSES/U-2-Net-Apache-2.0.txt` | https://github.com/xuebinqin/U-2-Net |
+| IS-Net / DIS model (downloaded only if you choose Best) | Remove background | Apache-2.0 | https://github.com/xuebinqin/DIS |
+| ONNX Runtime | Runs the OCR and background models | MIT | https://github.com/microsoft/onnxruntime |
+| OpenCV | Edge detection, QR codes | Apache-2.0 | https://github.com/opencv/opencv-python |
 | Pillow | Images | MIT-CMU | https://github.com/python-pillow/Pillow |
 | pillow-heif | HEIC and AVIF | BSD-3-Clause | https://github.com/bigcat88/pillow_heif |
 | NumPy | Image and sound maths | BSD-3-Clause | https://github.com/numpy/numpy |
