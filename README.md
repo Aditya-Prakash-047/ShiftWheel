@@ -110,6 +110,8 @@ Drop several files on a slice and the tool works on all of them: conversions, Co
 | **Archives** (ZIP, 7Z, TAR, GZ, **RAR** in) | ZIP, 7Z, **TAR**, **GZIP** | Extract | |
 | **Folders / anything else** | | Zip, 7Z | |
 
+**Make a QR code** — tray menu → **Make a QR code…** for a link, text, Wi-Fi, UPI payment, WhatsApp chat or contact, or drop a web shortcut, contact (.vcf) or short text file on **Make QR**. PNG or SVG, optional text underneath, made on your computer and read back before it's saved.
+
 Every wheel ends with the **Actions** wheel: **Share** (the Windows share sheet: Nearby Sharing, WhatsApp, Mail, Teams…, for every dropped file), **Float** (a floating shelf you drag files out of), **Copy** (files to the clipboard), **Move** (recent folders first), **Rename** (one or many, with a preview), **Copy path**, **Terminal**, **Show** in folder, **SHA-256**, **Duplicate**.
 
 ### The Print ring

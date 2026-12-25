@@ -44,7 +44,7 @@ FLUENT = {name: chr(cp) for name, cp in {
     "Passport": 0xE77B, "Scan": 0xEE6F, "Print": 0xE749, "Zip": 0xE7B8, "7Z": 0xE7B8, "GIF": 0xF4A9,
     "Snapshot": 0xE722, "Mute": 0xE74F, "Speed": 0xEC4A, "Normalize": 0xE9E9, "Copy path": 0xE71B,
     "Show": 0xE838, "SHA-256": 0xE928, "Duplicate": 0xF413, "Copy": 0xE8C8, "Move": 0xE8DE,
-    "Terminal": 0xE756, "Float": 0xE718, "Share": 0xE72D, "QR code": 0xED14, "Collage": 0xF0E2,
+    "Terminal": 0xE756, "Float": 0xE718, "Share": 0xE72D, "QR code": 0xED14, "Make QR": 0xED14, "Collage": 0xF0E2,
     "Channels": 0xE995, "Bleep": 0xE767, "Organize": 0xE8A9, "Visualize": 0xE8D6, "Join": 0xE81E,
     "Create PDF": 0xE8A5, "Silence": 0xE8C6, "Rename": 0xE8AC, "Remove BG": 0xE75C, "Exam photo": 0xE8FA,
     "Unlock": 0xE785, "Sign": 0xEE56, "Number": 0xE8EF}.items()}

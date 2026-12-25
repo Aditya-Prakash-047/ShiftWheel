@@ -166,6 +166,8 @@ def summarize(action: str, srcs: list, outs: list, extra: str = "") -> Result:
         title = f"Renamed {len(outs)} items" if len(outs) > 1 else "Renamed"
         return Result(title, f"{src.name} → {o0.name}" + (" …" if len(outs) > 1 else ""), outs, srcs,
                       undoable=False, undo=undo)
+    if name == "Make QR":
+        return Result("QR code ready", f"{extra} · {o0.name}", outs, srcs, good="scan checked")
     if name == "Unlock":
         return Result("Password removed", f"{o0.name} · {human_size(after)}", outs, srcs, good="unlocked copy")
     if name == "Exam photo":

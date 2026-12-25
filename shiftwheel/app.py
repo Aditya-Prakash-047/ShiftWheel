@@ -38,6 +38,8 @@ pdfwin = LazyModule("shiftwheel.pdfwin")
 photowin = LazyModule("shiftwheel.photowin")
 printwin = LazyModule("shiftwheel.printwin")
 qr = LazyModule("shiftwheel.qr")
+qrmake = LazyModule("shiftwheel.qrmake")
+qrwin = LazyModule("shiftwheel.qrwin")
 report = LazyModule("shiftwheel.report")
 renamewin = LazyModule("shiftwheel.renamewin")
 saveas = LazyModule("shiftwheel.saveas")
@@ -53,7 +55,7 @@ IS_MAC = sys.platform == "darwin"
 from .handoff import ipc_name
 IPC_NAME = ipc_name()
 
-GLYPHS = {"QR code": "▦", "Collage": "▚", "Organize": "▤", "Channels": "◐", "Bleep": "♪", "Visualize": "∿",
+GLYPHS = {"QR code": "▦", "Make QR": "▦", "Collage": "▚", "Organize": "▤", "Channels": "◐", "Bleep": "♪", "Visualize": "∿",
           "Silence": "✂", "Compress": "⇲", "Metadata": "ⓘ", "Redact": "▮", "Crop": "⌗", "Edit": "☼",
           "Annotate": "✎", "Add BG": "▣", "Resize": "⤢", "Split": "✂", "Rotate": "⟳",
           "Merge": "⧉", "Protect": "⚿", "Extract": "⧈",
@@ -76,7 +78,7 @@ HINTS = {
     "Text": "Copy text from photo", "OCR": "Make it searchable", "Zip": "Compress into .zip",
     "7Z": "Smaller .7z archive",
     "Mute": "Remove the sound", "Speed": "0.25× – 4×", "Normalize": "Even out loudness",
-    "QR code": "Read it · copy the text", "Collage": "Grid, row, featured…", "Organize": "Reorder · rotate · remove",
+    "QR code": "Read it · copy the text", "Make QR": "Scan it with a phone", "Collage": "Grid, row, featured…", "Organize": "Reorder · rotate · remove",
     "Channels": "Mono · stereo · L/R", "Bleep": "Hide words", "Visualize": "Audio → MP4",
     "Silence": "Trim quiet start / end",
     "Copy path": "Path as text", "Show": "Open its folder", "SHA-256": "Checksum → clipboard",
@@ -283,6 +285,7 @@ class ShiftWheelApp(QObject):
         self.act_enabled.toggled.connect(lambda on: setattr(self.watcher, "enabled", on))
         m.addAction(self.act_enabled)
         m.addAction("Open a file…", self.open_dialog)
+        m.addAction("Make a QR code…", self.make_qr)
         m.addSeparator()
         m.addAction("Settings…", self.open_settings)
         self.act_update = m.addAction("Check for updates…", self._tray_update)
@@ -460,6 +463,9 @@ class ShiftWheelApp(QObject):
         # only once a code has been found: _look_for_qr
         if cats == {"image"} and any(QR_SEEN.get(_stamp(p)) for p in paths):
             rings["Tools"].append(Item("QR code", GLYPHS["QR code"], key="tool:QR code", hint=HINTS["QR code"]))
+        if len(paths) == 1 and qrmake.fits(paths[0]):       # a link, contact or short text
+            rings.setdefault("Tools", []).insert(0, Item("Make QR", GLYPHS["Make QR"], key="tool:Make QR",
+                                                         hint=HINTS["Make QR"]))
         rings["Actions"] = [Item(n, GLYPHS[n], key=f"file:{n}", hint=HINTS[n]) for n in FILE_ACTIONS]
         settings = getattr(self, "settings", None)
         prefs = settings.get_json("wheel_slices") if isinstance(settings, Settings) else {}
@@ -624,6 +630,9 @@ class ShiftWheelApp(QObject):
             return
         if name == "Text" and cat == "image":
             self._open_tool("Text", lambda ps, n: ocrwin.ExtractTextWindow(ps[0], n), paths)
+            return
+        if name == "Make QR":
+            self._open_tool("Make QR", qrwin.MakeQrWindow, paths)
             return
         if name == "QR code" and cat == "image":
             found = {}
@@ -977,6 +986,9 @@ class ShiftWheelApp(QObject):
         if files:
             self.show_click_menu(files)
 
+    def make_qr(self):
+        self._open_tool("Make a QR code", qrwin.MakeQrWindow, [])
+
     def show_click_menu(self, files: list[str]):
         g = (QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()).availableGeometry()
         pos = QCursor.pos() if g.contains(QCursor.pos()) else g.center()
@@ -1295,6 +1307,7 @@ def selftest_extras(d: Path, png: Path, pdf: Path) -> None:
     qp = d / "qr.png"
     Image.fromarray(code).save(qp)
     assert qr.has_qr(qp) and qr.read_qr(qp) == ["shiftwheel"]
+    qrmake.matrix("https://example.com")
     locked = imaging.protect_pdf(pdf, "pw")
     assert pdf_locked(locked) and not pdf_locked(pdftools.unlock_pdf(locked, "pw"))
     pdftools.compress_pdf_to(pdf, 5_000_000)
@@ -1306,6 +1319,6 @@ def selftest_extras(d: Path, png: Path, pdf: Path) -> None:
     assert rename.plan([png], rename.Rules(base="x"))[0][1].name == "x.png"
     for w in (pdfwin.UnlockWindow([str(locked)], n), pdfwin.SignWindow(str(pdf), n), pdfwin.NumberWindow([str(pdf)], n),
               photowin.RemoveBgWindow([str(cp)], n), photowin.ExamPhotoWindow(str(cp), n),
-              renamewin.RenameWindow([str(png)], n)):
+              renamewin.RenameWindow([str(png)], n), qrwin.MakeQrWindow([], n)):
         w.close()
     print("everyday tools OK")

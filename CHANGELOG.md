@@ -11,6 +11,7 @@ All notable changes to ShiftWheel. The format follows [Keep a Changelog](https:/
 - **Remove BG**: cut out the subject on this computer, with a transparent or coloured background. A better model is an optional 179 MB download.
 - **Rename** many files at once: numbers, dates, find and replace, capitals, with every new name shown first.
 - **Sign** a PDF with a drawn or photographed signature, and add page **numbers**.
+- **Make a QR code** from a link, text, Wi-Fi, UPI ID, WhatsApp number or contact: in the tray menu, and as a slice on web shortcuts, contacts and short text files.
 - Settings → Wheel: hide slices you never use and put the rest in your own order.
 - Move remembers the folders you used last.
 

@@ -43,6 +43,12 @@ def _look(det, gray) -> list[str]:
     return []
 
 
+def codes_in(gray) -> list[str]:
+    """Codes in a greyscale array (how qrmake checks what it made)."""
+    import cv2
+    return _look(cv2.QRCodeDetectorAruco(), gray) or _look(cv2.QRCodeDetector(), gray)
+
+
 def has_qr(src) -> bool:
     """Is there a QR code that can be read? One quick pass; False for files that can't be opened."""
     import cv2

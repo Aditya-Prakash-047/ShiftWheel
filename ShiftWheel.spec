@@ -26,7 +26,7 @@ a = Analysis(
                    "shiftwheel.archive", "shiftwheel.compresswin", "shiftwheel.convert", "shiftwheel.extras",
                    "shiftwheel.imaging", "shiftwheel.media", "shiftwheel.mediawin", "shiftwheel.ocr",
                    "shiftwheel.ocrwin", "shiftwheel.office", "shiftwheel.printwin", "shiftwheel.report",
-                   "shiftwheel.saveas", "shiftwheel.pdftools", "shiftwheel.pdfwin", "shiftwheel.photowin", "shiftwheel.qr",
+                   "shiftwheel.saveas", "shiftwheel.pdftools", "shiftwheel.pdfwin", "shiftwheel.photowin", "shiftwheel.qr", "shiftwheel.qrmake", "shiftwheel.qrwin",
                    "shiftwheel.renamewin", "shiftwheel.tools", "shiftwheel.tools2", "shiftwheel.aboutwin",
                    "shiftwheel.confirmwin", "shiftwheel.updatectl", "shiftwheel.updater", "shiftwheel.winshare",
                    "Quartz", "objc"] + hidden,
